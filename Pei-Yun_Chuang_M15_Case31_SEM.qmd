@@ -1,0 +1,252 @@
+---
+title: "Case 31: Structural Model and Hypothesis Testing"
+author: "Pei-Yun Chuang"
+date: today
+format:
+  html:
+    toc: true
+    toc-title: Contents
+    toc-depth: 3
+    number-sections: true
+    embed-resources: true
+    smooth-scroll: true
+execute:
+  echo: true
+  warning: true
+  message: false
+---
+
+# Purpose and Case Context
+
+This report studies how members of Employees Federal Credit Union evaluate its employees and operations. I extend my Assignment 1 measurement model to examine whether employee proficiencies are associated with operational effectiveness and overall managerial and operational efficiency. Current loan status and residence are included as observed controls. The model addresses member evaluations rather than directly explaining borrowing from other institutions.
+
+# Learning Notes: Structural Equation Modeling
+
+SEM combines a measurement model and a structural model. The measurement model explains how observed survey items measure latent constructs. The structural model estimates relationships between constructs and observed variables. In lavaan, `=~` defines a latent variable, `~` specifies a regression, and `:=` defines a calculated effect. A standardized coefficient describes the direction and size of an association. A confidence interval and p-value describe statistical uncertainty. An indirect effect is the product of two paths, but cross-sectional data cannot establish temporal mediation.
+
+# Case 31 Hypotheses and Model Rationale
+
+The integrated model follows the instructor's recommended specification. R3 and R6 describe employee and operational attitudes. I extend these research questions into directional expectations because helpful and professional employees may be associated with better service experiences. The H5a–H5d logic links confidentiality, promptness, adequacy and simplicity to overall efficiency. The assignment also calls this item-level model H3a–H3d in some places; I use H5a–H5d here, consistent with the main instructions, without claiming that the integrated model tests the four individual item effects.
+
+| Case basis | Predictor | Outcome | Variable type | Expected relationship | Planned test |
+|---|---|---|---|---|---|
+| P1 (R3/R6 extension) | Employee proficiencies | Operational effectiveness | Latent to latent | Positive | Path a |
+| P2 (H5 logic) | Operational effectiveness | Q37_R | Latent to observed | Positive | Path b |
+| P3 (R3/R6 extension) | Employee proficiencies | Q37_R | Latent to observed | Positive | Path cprime |
+| P4 (integrated model) | Employee proficiencies | Q37_R through operational effectiveness | Indirect | Positive | a × b |
+| H1/H2 context | Q27 | Operational effectiveness and Q37_R | Observed control | Non-directional | Two paths |
+| R4/H2 context | Q38 | Operational effectiveness and Q37_R | Observed control | Non-directional | Two paths |
+
+P1–P4 are my labels for the integrated model, not original case hypothesis numbers. Loan status may reflect differences in service experience, and residence may reflect differences in access to headquarters. These controls do not directly test the original rate comparisons in H1, the interaction in H2, or all group differences in R4. Q31–Q34 are indicators rather than separate predictors in the primary model.
+
+# Constructs, Indicators, and Variable Roles
+
+| Construct or variable | Items | Role |
+|---|---|---|
+| Employee proficiencies | Q3–Q6 | Latent predictor: courtesy, helpfulness, professionalism, availability |
+| Operational effectiveness | Q9_R, Q10–Q12, Q31–Q34 | Latent endogenous predictor |
+| Current loan status | Q27 | Observed control |
+| Headquarters-area residence | Q38 | Observed control |
+| Overall managerial and operational efficiency | Q37_R | Observed ordinal outcome |
+
+# Data Preparation
+
+```{r}
+library(haven)
+library(lavaan)
+library(knitr)
+raw <- read_sav("Case 31 Data_efcu_4 (1).sav")
+names(raw) <- toupper(names(raw))
+emp <- paste0("Q", 3:6)
+ops <- c("Q9_R", "Q10", "Q11", "Q12", paste0("Q",31:34))
+items <- c(emp, ops)
+vars <- c(items, "Q27", "Q38", "Q37_R")
+stopifnot(all(c(vars,"Q9","Q37") %in% names(raw)))
+print(dim(raw))
+for (v in c(vars,"Q9","Q37")) {
+  cat("\n",v,":",attr(raw[[v]],"label"),"\n")
+  print(attr(raw[[v]],"labels"))
+  print(table(as.numeric(raw[[v]]),useNA="ifany"))
+}
+d <- as.data.frame(lapply(raw[vars],as.numeric))
+print(table(as.numeric(raw$Q9),d$Q9_R,useNA="ifany"))
+print(table(as.numeric(raw$Q37),d$Q37_R,useNA="ifany"))
+valid <- complete.cases(raw$Q9,d$Q9_R)
+cat("Q9 reverse coding verified:",all(d$Q9_R[valid]==6-as.numeric(raw$Q9[valid])),"\n")
+limits <- c(setNames(rep(5,length(emp)),emp),Q9_R=5,Q10=4,Q11=2,Q12=2,
+            Q31=5,Q32=5,Q33=5,Q34=5,Q27=2,Q38=2,Q37_R=5)
+invalid <- sapply(vars,function(v) sum(!is.na(d[[v]]) & !d[[v]] %in% seq_len(limits[[v]])))
+for(v in vars) d[[v]][!d[[v]] %in% seq_len(limits[[v]])] <- NA
+kable(data.frame(Variable=vars,Invalid=unname(invalid),Missing=colSums(is.na(d))))
+d$loan_status <- ifelse(d$Q27==1,1,0)
+d$residence <- ifelse(d$Q38==1,1,0)
+analysis_vars <- c(items,"Q37_R","loan_status","residence")
+cc <- na.omit(d[analysis_vars])
+cat("Complete cases:",nrow(cc),"of",nrow(d))
+kable(t(sapply(cc,function(x)c(Mean=mean(x),SD=sd(x),Min=min(x),Max=max(x)))),digits=3)
+```
+
+I use the existing Q9_R and Q37_R variables instead of reversing them again. Q27 and Q38 are recoded to 1 for yes and 0 for no (reference category). Q10 is coded from excellent to poor, and Q11/Q12 use yes and no. Negative loadings may therefore reflect coding direction. Q9_R measures frequency, and more frequent statements are not necessarily better. I retain the Assignment 1 coding and use complete cases to keep the missing-data approach consistent. Invalid codes are treated as missing.
+
+# Proposed Structural Model
+
+```{mermaid}
+flowchart TD
+ E((Employee proficiencies)) -->|a| O((Operational effectiveness))
+ E -->|cprime| Y[Q37_R Overall efficiency]
+ O -->|b| Y
+ E --> A[Q3, Q4, Q5, Q6]
+ O --> B[Q9_R, Q10, Q11, Q12, Q31, Q32, Q33, Q34]
+ L[Q27 Loan status] -. control .-> O
+ L -. control .-> Y
+ R[Q38 Residence] -. control .-> O
+ R -. control .-> Y
+```
+
+The indirect pathway is employee proficiencies to operational effectiveness to overall efficiency. The direct path allows an association with overall efficiency beyond the operational construct. The first indicator of each factor fixes its scale.
+
+# R/lavaan Analysis
+
+```{r}
+sem_model <- '
+ Employee_Proficiencies =~ Q3 + Q4 + Q5 + Q6
+ Operational_Effectiveness =~ Q9_R + Q10 + Q11 + Q12 + Q31 + Q32 + Q33 + Q34
+ Operational_Effectiveness ~ a*Employee_Proficiencies + loan_status + residence
+ Q37_R ~ b*Operational_Effectiveness + cprime*Employee_Proficiencies + loan_status + residence
+ indirect := a*b
+ total := cprime + a*b
+'
+fit <- sem(sem_model,data=cc,ordered=c(items,"Q37_R"),estimator="WLSMV",fixed.x=TRUE)
+converged <- lavInspect(fit,"converged")
+admissible <- if(converged) lavInspect(fit,"post.check") else FALSE
+cat("Converged:",converged,"; admissible:",admissible)
+```
+
+WLSMV is used because the indicators and outcome are ordinal or binary. The two controls are numeric binary predictors. This follows the estimator used in Assignment 1. Confidence intervals use the model-based standard errors; the indirect effect uses the delta method. For the ordinal outcome, coefficients refer to the underlying response scale rather than a change in the observed rating category.
+
+# Results
+
+## Measurement-model review
+
+Assignment 1 used 106 complete cases out of 128. The scaled CFI was .8061, TLI .7585, RMSEA .1845, and SRMR .1844. The latent correlation was .630.
+
+| Construct | Alpha | CR | AVE | Square root of AVE |
+|---|---:|---:|---:|---:|
+| Employee proficiencies | .853 | .916 | .734 | .857 |
+| Operational effectiveness | .423 | .693 | .286 | .535 |
+
+Employee proficiencies had strong loadings, but operational effectiveness had weak loadings for Q9_R, Q12, Q31 and Q34. Its AVE was below .50 and its square root of AVE was below the factor correlation. Assignment 1 also produced warnings about near-perfect item correlation and the parameter covariance matrix. These results do not support treating the measurement model as fully established. I retain the required indicators for the primary model to demonstrate the assigned SEM, but treat structural findings as tentative rather than confirmatory evidence. Removing items only to improve fit would not solve the conceptual problem.
+
+```{r}
+if(converged){
+ s <- standardizedSolution(fit,ci=TRUE)
+ L <- subset(s,op=="=~")
+ kable(L[,c("lhs","rhs","est.std","se","pvalue","ci.lower","ci.upper")],digits=3)
+ kable(lavInspect(fit,"cor.lv"),digits=3)
+ for(f in unique(L$lhs)){
+   weak <- subset(L,lhs==f & abs(est.std)<.5)$rhs
+   cat("\n",f,"weak indicators:",if(length(weak)) paste(weak,collapse=", ") else "None","\n")
+ }
+} else cat("The model did not converge; measurement estimates cannot be interpreted.")
+```
+
+The latent correlation in this SEM is model-implied, not a separate freely estimated CFA correlation.
+
+## Structural-model fit
+
+```{r}
+if(converged){
+ fm <- fitMeasures(fit)
+ keys <- c("chisq.scaled","df.scaled","pvalue.scaled","cfi.scaled","tli.scaled","rmsea.scaled","rmsea.ci.lower.scaled","rmsea.ci.upper.scaled","srmr")
+ kable(data.frame(Statistic=keys,Value=unname(fm[keys])),digits=4)
+ goodfit <- isTRUE(fm["cfi.scaled"]>=.95 && fm["tli.scaled"]>=.95 && fm["rmsea.scaled"]<=.06 && fm["srmr"]<=.08)
+ cat(if(goodfit) "The fit indices meet the stated guidelines." else "The fit indices do not jointly meet the stated guidelines; interpret the model cautiously.")
+ print(lavInspect(fit,"rsquare"))
+}
+```
+
+CFI and TLI near .95, RMSEA near .06 and SRMR below .08 are useful guidelines, not absolute rules. The prior measurement problems remain relevant even if the structural model improves fit.
+
+## Hypothesis testing
+
+```{r}
+if(converged){
+ paths <- subset(s,op=="~")
+ paths$Hypothesis <- c("P1","H1/H2 control","R4/H2 control","P2","P3","H1/H2 control","R4/H2 control")[match(paste(paths$lhs,paths$rhs),c(
+ "Operational_Effectiveness Employee_Proficiencies","Operational_Effectiveness loan_status","Operational_Effectiveness residence",
+ "Q37_R Operational_Effectiveness","Q37_R Employee_Proficiencies","Q37_R loan_status","Q37_R residence"))]
+ paths$Expected <- ifelse(paths$rhs %in% c("loan_status","residence"),"Non-directional","Positive")
+ paths$Decision <- ifelse(!admissible | !is.finite(paths$pvalue),"Inconclusive",ifelse(paths$Expected=="Positive",ifelse(paths$pvalue<.05 & paths$est.std>0,"Supported (tentative)","Not supported"),ifelse(paths$pvalue<.05,"Association detected","No clear association")))
+ paths$Interpretation <- ifelse(!admissible | !is.finite(paths$pvalue),"Unreliable inference",ifelse(paths$pvalue>=.05,"Insufficient evidence",ifelse(paths$est.std>0,"Positive association","Negative association")))
+ kable(paths[,c("Hypothesis","rhs","lhs","Expected","est.std","se","ci.lower","ci.upper","pvalue","Decision","Interpretation")],digits=3)
+}
+```
+
+I use a .05 significance level. A non-significant result does not prove there is no relationship. A statistically supported path is still tentative because of the measurement limitations.
+
+## Direct, indirect, and total effects
+
+```{r}
+if(converged){
+ pe <- parameterEstimates(fit,standardized=TRUE,ci=TRUE)
+ effects <- subset(pe,label=="cprime" | op==":=")
+ kable(effects[,c("label","est","se","ci.lower","ci.upper","pvalue","std.all")],digits=3)
+ ind <- subset(effects,label=="indirect")
+ if(nrow(ind)==1 && admissible && all(is.finite(c(ind$ci.lower,ind$ci.upper)))){
+   cat(if(ind$ci.lower>0) "P4 is tentatively supported: the indirect association is positive and its confidence interval excludes zero." else if(ind$ci.upper<0) "P4 is not supported in the expected direction; the indirect association is negative." else "P4 is not supported: the indirect-effect confidence interval includes zero.")
+ } else cat("P4 is inconclusive because reliable indirect-effect inference is unavailable.")
+}
+```
+
+The direct effect is cprime, the indirect effect is a times b, and the total effect is their sum. The confidence intervals in this effects table refer to unstandardized estimates. The indirect association describes how employee evaluations may be related to overall evaluations through operational effectiveness, not proof that one causes the other.
+
+## Limited model review
+
+```{r}
+if(converged){
+ tryCatch(kable(head(modindices(fit,sort.=TRUE),10),digits=3),error=function(e) cat("Modification indices unavailable:",conditionMessage(e)))
+}
+```
+
+I use modification indices only to identify possible local measurement problems. No paths or residual correlations are added based solely on statistical improvement. A future study could evaluate separate service and statement-related dimensions, but that requires theoretical justification and new validation data.
+
+# Interpretation, Managerial Meaning, and Limitations
+
+```{r}
+#| results: asis
+if(converged && admissible){
+ focal <- subset(paths,rhs %in% c("Employee_Proficiencies","Operational_Effectiveness"))
+ for(i in seq_len(nrow(focal))){
+   z <- focal[i,]
+   cat(sprintf("- **%s:** %s to %s (standardized coefficient = %.3f, p = %.4f). %s.\n",z$Hypothesis,gsub("_"," ",z$rhs),gsub("_"," ",z$lhs),z$est.std,z$pvalue,z$Decision))
+ }
+ sig <- subset(focal,is.finite(pvalue) & pvalue<.05)
+ if(nrow(sig)){
+   strongest <- sig[which.max(abs(sig$est.std)),]
+   cat(sprintf("\nThe largest absolute statistically significant focal path is %s to %s (%.3f). This may help identify an area for further investigation, but it is not evidence that changing the predictor will improve the outcome.\n",gsub("_"," ",strongest$rhs),gsub("_"," ",strongest$lhs),strongest$est.std))
+ } else cat("\nThere is no clear statistically significant focal path at the .05 level.\n")
+} else cat("The SEM does not provide an admissible converged solution. I cannot draw reliable structural conclusions from it.")
+```
+
+Management could examine employee training, statement clarity, confidentiality and loan-processing experiences separately. The loan-status and residence controls help account for differences in member circumstances, but they do not explain all differences between groups. The small sample, missing responses, sparse ordinal categories, weak operational-effectiveness measurement and cross-sectional design limit the findings. A larger survey with clearer items, repeated measurements and actual borrowing behavior would strengthen the analysis.
+
+# Conclusion
+
+This assignment combines two latent constructs with three observed variables in a single SEM. Employee proficiencies had stronger measurement evidence than operational effectiveness in Assignment 1. The structural and indirect-effect tables above provide the evidence for the proposed relationships, subject to model fit and admissibility. I would not use these results alone to make causal claims or major managerial decisions. Improving the operational-effectiveness measure is an important next step before stronger hypothesis testing.
+
+# References
+
+- Case 31: Employees Federal Credit Union. Questionnaire, SPSS data and instructor data-analysis table (course materials).
+- Chuang, P.-Y. (2026). *Case 31: Measurement Model Assessment*. Assignment 1. [Previous report](https://candicechuang.github.io/M13-Case31-CFA/Pei-Yun_Chuang_M13_Case31_CFA.html).
+- Rosseel, Y. (2012). lavaan: An R Package for Structural Equation Modeling. *Journal of Statistical Software, 48*(2), 1–36. <https://doi.org/10.18637/jss.v048.i02>.
+
+# Appendix: Reproducibility and Publication Links
+
+<!-- Replace these proposed URLs with the actual repository and published page before submission. -->
+
+- [GitHub Repository](https://github.com/candicechuang/M15-Case31-SEM)
+- [GitHub Pages Report](https://candicechuang.github.io/M15-Case31-SEM/Pei-Yun_Chuang_M15_Case31_SEM.html)
+
+```{r}
+sessionInfo()
+```
